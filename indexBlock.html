@@ -1,0 +1,46 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Cacao : pas de prix juste, pas de passeport</title>
+<meta name="claude:search" content="Simulation pédagogique d’une blockchain de traçabilité du cacao. On déclare un achat, le producteur confirme, des validateurs votent les blocs et l’on teste la falsification.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#fff;--fg:#1f2a44;--c:#eef3f5;--a:#1f6f78;--r:#b3352b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121826;--fg:#e8edf5;--c:#1d2637;--a:#5fb8c2;--r:#ff8a7e;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121826;--fg:#e8edf5;--c:#1d2637;--a:#5fb8c2;--r:#ff8a7e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:16px}
+h1{font-size:1.6rem;margin:0}h2{font-size:1.05rem;color:var(--a);margin:20px 0 8px}
+.c{background:var(--c);border-radius:8px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+label{display:inline-block;margin:4px 8px 4px 0}input{display:block;width:140px;padding:6px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--a);border-radius:5px}
+button{font:inherit;padding:8px 12px;margin:4px 4px 0 0;border:1px solid var(--a);border-radius:6px;background:var(--bg);color:var(--a);cursor:pointer}
+.bad{color:var(--r);font-weight:600}.ok{color:var(--a);font-weight:600}
+</style></head><body><main>
+<h1>Pas de prix juste, pas de passeport</h1>
+<p>Un lot ne peut atteindre le port que si le producteur confirme avoir reçu au moins le prix minimum (1 200 FCFA/kg). <small>Simulation pédagogique : aucun réseau ni paiement réel.</small></p>
+<h2>1. L’acheteur déclare, le producteur confirme</h2>
+<div class="c"><label>Producteur<input id="p" value="Kouassi"></label><label>Localité<input id="l" value="Soubré"></label><label>Poids (kg)<input id="k" type="number" value="500"></label><label>Prix déclaré (FCFA/kg)<input id="x" type="number" value="1200"></label><label>Somme confirmée par le producteur<input id="s" type="number" value="600000"></label><br><button onclick="emit()">Émettre la transaction</button></div>
+<h2>2. File d’attente</h2><div id="q" class="c"></div>
+<h2>3. Consensus : décochez des validateurs en panne</h2><div class="c"><div id="v"></div><button onclick="mine()">Proposer et voter le bloc</button><div id="m" role="status"></div></div>
+<h2>4. Lots et transport</h2><div id="lots"></div>
+<h2>5. La chaîne</h2><button onclick="fraud()">Tenter de falsifier le bloc 1</button><div id="ch"></div>
+<footer><small>Prototype de Dadjé Aya Marie-Roxane · M2 Cybersécurité et IA · UPB</small></footer></main><script>
+const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const V=['Conseil Café-Cacao','Ministère','Coopératives A','Coopératives B','Exportateurs','ARTCI','Auditeur'];
+let Q=[],B=[],L=[],n=0,turn=0,busy=false;
+$('v').innerHTML=V.map(a=>`<label><input type="checkbox" checked style="display:inline;width:auto"> ${a}</label>`).join('');
+async function hash(t){const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+function emit(){const kg=+$('k').value,pr=+$('x').value,som=+$('s').value;if(!(kg>0&&pr>0))return;
+const why=pr<1200?'prix sous le minimum':som<kg*pr?'somme reçue inférieure à la somme due':'';
+const id='LOT-'+(++n);Q.push({id,txt:`${id} : ${$('p').value}, ${$('l').value}, ${kg} kg à ${pr} F, reçu ${som} F, ${new Date().toLocaleString('fr-FR')} → ${why?'ANOMALIE ('+why+')':'PASSEPORT'}`,lot:{id,why,step:0}});draw()}
+function move(i){const o=L[i];if(o.why||o.wait||o.step>1)return;o.wait=true;Q.push({id:o.id,txt:`${o.id} : ${o.step?'arrivée au port':'départ du camion'}, ${new Date().toLocaleString('fr-FR')}`,move:o});draw()}
+async function mine(){if(busy)return;if(!Q.length){$('m').textContent='Aucune transaction en attente.';return}
+const yes=[...$('v').querySelectorAll('input')].filter(e=>e.checked).length,who=V[turn++%7];
+if(yes<5){$('m').innerHTML=`<span class="bad">${yes}/7 accords : bloc refusé, il en faut 5.</span>`;return}
+busy=true;const tx=Q.splice(0),prev=B.length?B[B.length-1].h:'0',data=tx.map(t=>t.txt).join(' | ');
+B.push({data,prev,h:await hash(prev+data),who});
+tx.forEach(t=>{if(t.lot)L.push(t.lot);else{t.move.step++;t.move.wait=false}});
+$('m').innerHTML=`<span class="ok">Proposé par ${who}, ${yes}/7 accords : bloc ajouté.</span>`;busy=false;draw()}
+function fraud(){if(B.length){B[0].data=B[0].data.replace(/à \d+ F/,'à 9999 F')+' (modifié)';draw()}}
+async function draw(){$('q').innerHTML=Q.map(t=>esc(t.txt)).join('<br>')||'Vide';
+$('lots').innerHTML=L.map((o,i)=>`<div class="c"><b>${o.id}</b> : ${o.why?'<span class="bad">bloqué, pas de passeport</span>':['<span class="ok">passeport accordé</span>','en route','<span class="ok">au port, exportable</span>'][o.step]} ${!o.why&&o.step<2&&!o.wait?`<button onclick="move(${i})">${o.step?'Arrivée au port':'Départ du camion'}</button>`:''}</div>`).join('')||'<div class="c">Aucun lot validé.</div>';
+let out='',ok=true,prev='0';for(let i=0;i<B.length;i++){const b=B[i];ok=ok&&b.prev===prev&&await hash(b.prev+b.data)===b.h;prev=b.h;out+=`<div class="c"><b>Bloc ${i+1}</b> <span class="${ok?'ok':'bad'}">${ok?'intègre':'CHAÎNE ROMPUE'}</span><br>${esc(b.data)}<br><small>hash ${b.h.slice(0,20)}… · précédent ${b.prev.slice(0,12)}…</small></div>`}$('ch').innerHTML=out}
+draw();
+</script></body></html>
